@@ -3,12 +3,13 @@ import mongoose from 'mongoose';
 import * as dbModule from '@/lib/db';
 
 async function ensureDbConnected() {
-  const connectFn = dbModule.default || dbModule.dbConnect || dbModule.connectDB;
-  if (typeof connectFn === 'function') {
+  if (mongoose.connection.readyState >= 1) return;
+  const connectFn = Object.values(dbModule).find((v) => typeof v === 'function');
+  if (connectFn) {
     await connectFn();
     return;
   }
-  if (mongoose.connection.readyState === 0 && process.env.MONGODB_URI) {
+  if (process.env.MONGODB_URI) {
     await mongoose.connect(process.env.MONGODB_URI);
   }
 }

@@ -41,7 +41,10 @@ export async function POST(req) {
     const parsed = parseGoogleDriveLink(driveUrl);
     if (!parsed) {
       return NextResponse.json(
-        { error: 'Invalid Google Drive link. Paste a valid share URL (e.g. https://drive.google.com/file/d/.../view).' },
+        {
+          error:
+            'Invalid Google Drive link. Paste a valid file share URL (e.g. https://drive.google.com/file/d/.../view).',
+        },
         { status: 400 }
       );
     }
@@ -62,36 +65,46 @@ export async function POST(req) {
       drivePreviewUrl: parsed.previewUrl,
       driveDownloadUrl: parsed.downloadUrl,
       status: 'published',
-      createdAt: now,
-      updatedAt: now,
     };
 
-    const res = await db.collection('driveresources').insertOne(resourceDoc);
+    await db.collection('driveresources').updateOne(
+      { driveFileId: parsed.fileId, section },
+      {
+        $set: { ...resourceDoc, updatedAt: now },
+        $setOnInsert: { createdAt: now },
+      },
+      { upsert: true }
+    );
 
-    // Also mirror note-type links into shortnotes so /short-notes/[id] opens them directly
     if (['SHORT_NOTES', 'DETAILED_NOTES', 'FORMULA_SHEET'].includes(section)) {
       const cols = (await db.listCollections().toArray()).map((c) => c.name);
       const notesColName = cols.includes('shortnotes') ? 'shortnotes' : 'notes';
-      await db.collection(notesColName).insertOne({
-        title: title.trim(),
-        subject,
-        chapter: chapter.trim() || 'General',
-        examType,
-        category: section,
-        driveUrl: parsed.viewUrl,
-        driveFileId: parsed.fileId,
-        drivePreviewUrl: parsed.previewUrl,
-        driveDownloadUrl: parsed.downloadUrl,
-        contentHTML: description.trim(),
-        formulas: [],
-        version: 1,
-        status: 'published',
-        createdAt: now,
-        updatedAt: now,
-      });
+      await db.collection(notesColName).updateOne(
+        { driveFileId: parsed.fileId },
+        {
+          $set: {
+            title: title.trim(),
+            subject,
+            chapter: chapter.trim() || 'General',
+            examType,
+            category: section,
+            driveUrl: parsed.viewUrl,
+            driveFileId: parsed.fileId,
+            drivePreviewUrl: parsed.previewUrl,
+            driveDownloadUrl: parsed.downloadUrl,
+            contentHTML: description.trim(),
+            formulas: [],
+            version: 1,
+            status: 'published',
+            updatedAt: now,
+          },
+          $setOnInsert: { createdAt: now },
+        },
+        { upsert: true }
+      );
     }
 
-    return NextResponse.json({ ok: true, id: res.insertedId.toString() });
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Failed to save Google Drive link' }, { status: 500 });
   }

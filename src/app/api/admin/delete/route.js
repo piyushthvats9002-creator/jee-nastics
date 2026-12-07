@@ -11,15 +11,18 @@ const COLLECTION_CANDIDATES = {
   announcement: ['announcements'],
   doc: ['uploadeddocs', 'contentjobs', 'uploadjobs', 'documents'],
   feedback: ['feedbacks', 'feedback'],
+  driveresource: ['driveresources'],
+  course: ['courses'],
 };
 
 async function ensureDbConnected() {
-  const connectFn = dbModule.default || dbModule.dbConnect || dbModule.connectDB;
-  if (typeof connectFn === 'function') {
+  if (mongoose.connection.readyState >= 1) return;
+  const connectFn = Object.values(dbModule).find((v) => typeof v === 'function');
+  if (connectFn) {
     await connectFn();
     return;
   }
-  if (mongoose.connection.readyState === 0 && process.env.MONGODB_URI) {
+  if (process.env.MONGODB_URI) {
     await mongoose.connect(process.env.MONGODB_URI);
   }
 }
@@ -47,8 +50,23 @@ export async function DELETE(req) {
     const objectId = new mongoose.Types.ObjectId(id);
 
     for (const colName of candidates) {
+      const existing = await db.collection(colName).findOne({ _id: objectId });
+      if (!existing) continue;
+
       const result = await db.collection(colName).deleteOne({ _id: objectId });
       if (result.deletedCount > 0) {
+        if (type === 'driveresource' && existing.driveFileId) {
+          const remaining = await db
+            .collection('driveresources')
+            .countDocuments({ driveFileId: existing.driveFileId });
+          if (remaining === 0) {
+            await db.collection('shortnotes').deleteMany({ driveFileId: existing.driveFileId });
+            await db.collection('notes').deleteMany({ driveFileId: existing.driveFileId });
+          }
+        } else if (type === 'note' && existing.driveFileId) {
+          await db.collection('driveresources').deleteMany({ driveFileId: existing.driveFileId });
+        }
+
         return NextResponse.json({ ok: true, message: 'Deleted permanently.' });
       }
     }
