@@ -1,0 +1,9 @@
+{
+  "name": "JEEnastics",
+  "short_name": "JEEnastics",
+  "description": "Your Intelligence. Your Progress. Your IIT Journey.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#040712",
+  "theme_color": "#06B6D4"
+}

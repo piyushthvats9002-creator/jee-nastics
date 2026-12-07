@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100 antialiased transition-colors duration-200;
+  }
+}
+
+.glass-card {
+  @apply bg-white/85 dark:bg-navy-800/70 backdrop-blur-md border border-slate-200/80 dark:border-white/10 rounded-2xl shadow-lg;
+}
+
+.gradient-text {
+  @apply bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 bg-clip-text text-transparent;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-white bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:opacity-95 transition shadow-md shadow-cyan-500/20 disabled:opacity-50;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl font-medium border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 transition;
+}
+
+/* Rich-text student note callout boxes */
+.prose-jeenastics h1 { @apply text-3xl font-bold mt-6 mb-3; }
+.prose-jeenastics h2 { @apply text-2xl font-semibold mt-5 mb-2 text-cyan-600 dark:text-cyan-400; }
+.prose-jeenastics h3 { @apply text-xl font-semibold mt-4 mb-2; }
+.prose-jeenastics p { @apply leading-relaxed mb-3; }
+.prose-jeenastics ul { @apply list-disc pl-6 mb-3 space-y-1; }
+.prose-jeenastics ol { @apply list-decimal pl-6 mb-3 space-y-1; }
+.prose-jeenastics table { @apply w-full border-collapse my-4 text-sm; }
+.prose-jeenastics th, .prose-jeenastics td { @apply border border-slate-300 dark:border-white/15 px-3 py-2 text-left; }
+.prose-jeenastics th { @apply bg-slate-100 dark:bg-white/10 font-semibold; }
+.prose-jeenastics .formula-box {
+  @apply my-4 p-4 rounded-xl border-l-4 border-cyan-500 bg-cyan-500/10 font-mono text-sm;
+}
+.prose-jeenastics .concept-box {
+  @apply my-4 p-4 rounded-xl border-l-4 border-violet-500 bg-violet-500/10;
+}
+.prose-jeenastics .warning-box {
+  @apply my-4 p-4 rounded-xl border-l-4 border-amber-500 bg-amber-500/10;
+}
