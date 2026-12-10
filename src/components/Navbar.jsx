@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import NotificationBell from '@/components/NotificationBell';
 import { useState } from 'react';
 import { useApp } from './Providers';
 import { Sun, Moon, Menu, X, Sparkles, User, ShieldCheck } from 'lucide-react';
@@ -65,6 +66,8 @@ export default function Navbar() {
               <ShieldCheck className="w-4 h-4" /> Studio
             </Link>
           )}
+
+          <NotificationBell />
 
           <button
             onClick={toggleTheme}
