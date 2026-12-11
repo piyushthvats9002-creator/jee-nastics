@@ -1,8 +1,29 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import * as dbModule from '@/lib/db';
-import { getCurrentActor } from '@/lib/identity';
-import { parseGoogleDriveLink } from '@/lib/googleDrive';
+
+const ALLOWED_EXAMS = ['JEE Main', 'JEE Advanced', 'JEE Mains + Advanced'];
+
+function normalizeExam(raw = '') {
+  const cleaned = String(raw).replace(/\s+/g, ' ').trim();
+  const match = ALLOWED_EXAMS.find(
+    (item) => item.toLowerCase() === cleaned.toLowerCase()
+  );
+  return match || 'JEE Mains + Advanced';
+}
+
+function formatDriveUrls(rawUrl = '') {
+  const url = String(rawUrl).trim();
+  const fileIdMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (fileIdMatch && fileIdMatch[1]) {
+    const id = fileIdMatch[1];
+    return {
+      viewUrl: `https://drive.google.com/file/d/${id}/view`,
+      previewUrl: `https://drive.google.com/file/d/${id}/preview`,
+    };
+  }
+  return { viewUrl: url, previewUrl: url };
+}
 
 async function ensureDbConnected() {
   if (mongoose.connection.readyState >= 1) return;
@@ -18,94 +39,52 @@ async function ensureDbConnected() {
 
 export async function POST(req) {
   try {
-    const actor = await getCurrentActor();
-    if (!actor?.isAdmin) {
-      return NextResponse.json({ error: 'Admin access required.' }, { status: 403 });
-    }
-
+    await ensureDbConnected();
     const body = await req.json();
-    const {
-      title,
-      driveUrl,
-      section = 'SHORT_NOTES',
-      subject = 'Physics',
-      chapter = 'General',
-      examType = 'JEE_MAIN',
-      description = '',
-    } = body;
 
-    if (!title?.trim() || !driveUrl?.trim()) {
-      return NextResponse.json({ error: 'Title and Google Drive link are required.' }, { status: 400 });
-    }
+    const title = String(body.title || '').trim();
+    const subject = String(body.subject || 'Physics').trim();
+    const chapter = String(body.chapter || 'General').trim();
+    const exam = normalizeExam(body.exam || body.category);
+    const rawUrl = String(body.driveUrl || body.url || body.fileUrl || '').trim();
+    const resourceType = String(body.type || body.resourceType || 'short-note').trim();
 
-    const parsed = parseGoogleDriveLink(driveUrl);
-    if (!parsed) {
+    if (!title || !rawUrl) {
       return NextResponse.json(
-        {
-          error:
-            'Invalid Google Drive link. Paste a valid file share URL (e.g. https://drive.google.com/file/d/.../view).',
-        },
+        { error: 'Title and Google Drive link are required.' },
         { status: 400 }
       );
     }
 
-    await ensureDbConnected();
+    const { viewUrl, previewUrl } = formatDriveUrls(rawUrl);
     const db = mongoose.connection.db;
-    const now = new Date();
+    const collectionName = resourceType === 'mindmap' ? 'mindmaps' : 'notes';
 
-    const resourceDoc = {
-      title: title.trim(),
-      section,
+    const doc = {
+      title,
       subject,
-      chapter: chapter.trim() || 'General',
-      examType,
-      description: description.trim(),
-      driveUrl: parsed.viewUrl,
-      driveFileId: parsed.fileId,
-      drivePreviewUrl: parsed.previewUrl,
-      driveDownloadUrl: parsed.downloadUrl,
-      status: 'published',
+      chapter,
+      exam,
+      category: exam,
+      type: resourceType,
+      driveUrl: viewUrl,
+      fileUrl: viewUrl,
+      previewUrl,
+      content: String(body.content || '').trim(),
+      createdAt: new Date(),
     };
 
-    await db.collection('driveresources').updateOne(
-      { driveFileId: parsed.fileId, section },
-      {
-        $set: { ...resourceDoc, updatedAt: now },
-        $setOnInsert: { createdAt: now },
-      },
-      { upsert: true }
-    );
+    const result = await db.collection(collectionName).insertOne(doc);
 
-    if (['SHORT_NOTES', 'DETAILED_NOTES', 'FORMULA_SHEET'].includes(section)) {
-      const cols = (await db.listCollections().toArray()).map((c) => c.name);
-      const notesColName = cols.includes('shortnotes') ? 'shortnotes' : 'notes';
-      await db.collection(notesColName).updateOne(
-        { driveFileId: parsed.fileId },
-        {
-          $set: {
-            title: title.trim(),
-            subject,
-            chapter: chapter.trim() || 'General',
-            examType,
-            category: section,
-            driveUrl: parsed.viewUrl,
-            driveFileId: parsed.fileId,
-            drivePreviewUrl: parsed.previewUrl,
-            driveDownloadUrl: parsed.downloadUrl,
-            contentHTML: description.trim(),
-            formulas: [],
-            version: 1,
-            status: 'published',
-            updatedAt: now,
-          },
-          $setOnInsert: { createdAt: now },
-        },
-        { upsert: true }
-      );
-    }
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      id: result.insertedId.toString(),
+      item: { ...doc, _id: result.insertedId.toString() },
+    });
   } catch (err) {
-    return NextResponse.json({ error: err.message || 'Failed to save Google Drive link' }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || 'Failed to save Google Drive link.' },
+      { status: 500 }
+    );
   }
 }

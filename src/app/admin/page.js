@@ -1,1125 +1,494 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import AdminDeleteButton from '@/components/AdminDeleteButton';
-import AdminDriveManager from '@/components/AdminDriveManager';
-import Link from 'next/link';
-import TipTapEditor from '@/components/TipTapEditor';
-import MindMapCanvas from '@/components/MindMapCanvas';
+import { useApp } from '@/components/Providers';
 import {
-  Upload,
+  ShieldCheck,
+  Link2,
   FileText,
-  HelpCircle,
-  ClipboardList,
-  GitBranch,
   Megaphone,
-  ShieldAlert,
+  Trash2,
   CheckCircle2,
-  Eye,
   ExternalLink,
-  HardDrive,
 } from 'lucide-react';
 
-const TABS = [
-  { id: 'UPLOAD', label: 'Upload & Google Drive', icon: Upload },
-  { id: 'NOTES', label: 'Short Notes Editor', icon: FileText },
-  { id: 'QUESTIONS', label: 'PYQs & Questions', icon: HelpCircle },
-  { id: 'TESTS', label: 'Mock Test Builder', icon: ClipboardList },
-  { id: 'MINDMAPS', label: 'Mind Maps', icon: GitBranch },
-  { id: 'COMMUNITY', label: 'Announcements & Feedback', icon: Megaphone },
-];
-
-const SECTION_LABELS = {
-  SHORT_NOTES: 'Short Notes',
-  DETAILED_NOTES: 'Detailed Notes',
-  FORMULA_SHEET: 'Formula Sheets',
-  PYQS: 'PYQs',
-  MOCK_TESTS: 'Mock Tests',
-  MIND_MAPS: 'Mind Maps',
-  COURSES: 'Courses',
-};
+const SUBJECTS = ['Physics', 'Chemistry', 'Mathematics'];
+const EXAMS = ['JEE Mains + Advanced', 'JEE Main', 'JEE Advanced'];
 
 export default function AdminStudioPage() {
-  const [tab, setTab] = useState('UPLOAD');
-  const [studio, setStudio] = useState(null);
-  const [publishedNotes, setPublishedNotes] = useState([]);
-  const [publishedTests, setPublishedTests] = useState([]);
-  const [publishedMindMaps, setPublishedMindMaps] = useState([]);
-  const [publishedAnnouncements, setPublishedAnnouncements] = useState([]);
-  const [driveKey, setDriveKey] = useState(0);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { actor } = useApp();
+  const [tab, setTab] = useState('drive');
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  // Direct File Upload state
-  const [file, setFile] = useState(null);
-  const [uploadMeta, setUploadMeta] = useState({
-    intendedType: 'SHORT_NOTES',
-    subject: 'Physics',
-    classLevel: 'Class 11',
-    chapter: 'Kinematics',
-    topic: '',
-    examType: 'JEE_MAIN',
-  });
-  const [uploading, setUploading] = useState(false);
-  const [reviewJob, setReviewJob] = useState(null);
+  // Google Drive Link State
+  const [driveTitle, setDriveTitle] = useState('');
+  const [driveSubject, setDriveSubject] = useState('Physics');
+  const [driveChapter, setDriveChapter] = useState('');
+  const [driveExam, setDriveExam] = useState('JEE Mains + Advanced');
+  const [driveUrl, setDriveUrl] = useState('');
+  const [driveType, setDriveType] = useState('short-note');
 
-  // Google Drive Link state
-  const [driveForm, setDriveForm] = useState({
-    title: '',
-    driveUrl: '',
-    section: 'SHORT_NOTES',
-    subject: 'Physics',
-    chapter: '',
-    examType: 'JEE_MAIN',
-    description: '',
-  });
-  const [savingDrive, setSavingDrive] = useState(false);
+  // Text / Markdown Note State
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteSubject, setNoteSubject] = useState('Physics');
+  const [noteChapter, setNoteChapter] = useState('');
+  const [noteExam, setNoteExam] = useState('JEE Mains + Advanced');
+  const [noteContent, setNoteContent] = useState('');
 
-  // Note Editor state
-  const [noteForm, setNoteForm] = useState({
-    title: '',
-    subject: 'Physics',
-    classLevel: 'Class 11',
-    chapter: '',
-    topic: '',
-    contentHTML: '<h1>Chapter Title</h1><p>Write structured notes here...</p>',
-    status: 'published',
-  });
+  // Announcement State
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [annPriority, setAnnPriority] = useState('NORMAL');
 
-  // Manual Question state
-  const [qForm, setQForm] = useState({
-    subject: 'Physics',
-    chapter: '',
-    topic: 'General',
-    examType: 'JEE_MAIN',
-    year: '',
-    questionType: 'MCQ_SINGLE',
-    statement: '',
-    optionA: '',
-    optionB: '',
-    optionC: '',
-    optionD: '',
-    correctAnswer: 'A',
-    solution: '',
-    difficulty: 'Medium',
-    isAuthenticPYQ: false,
-    status: 'published',
-  });
+  // Lists
+  const [notesList, setNotesList] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
 
-  // Mock Test Builder state
-  const [testForm, setTestForm] = useState({
-    title: '',
-    examType: 'JEE_MAIN',
-    testType: 'CHAPTER',
-    durationMinutes: 60,
-    selectedQuestionIds: [],
-    status: 'published',
-  });
-
-  // Mind Map state
-  const [mmForm, setMmForm] = useState({
-    title: 'Rotational Mechanics Map',
-    subject: 'Physics',
-    chapter: 'Rotational Motion',
-    nodesJson: JSON.stringify(
-      [
-        { id: '1', data: { label: 'Rotational Mechanics' }, position: { x: 250, y: 20 } },
-        { id: '2', data: { label: 'Moment of Inertia (I = Σmr²)' }, position: { x: 80, y: 140 } },
-        { id: '3', data: { label: 'Torque (τ = Iα)' }, position: { x: 420, y: 140 } },
-      ],
-      null,
-      2
-    ),
-    edgesJson: JSON.stringify(
-      [
-        { id: 'e1-2', source: '1', target: '2' },
-        { id: 'e1-3', source: '1', target: '3' },
-      ],
-      null,
-      2
-    ),
-  });
-
-  // Announcement state
-  const [annForm, setAnnForm] = useState({ title: '', body: '', priority: 'NORMAL' });
-
-  const flash = (msg) => {
-    setNotice(msg);
-    setTimeout(() => setNotice(''), 4000);
+  const showToast = (msg, isError = false) => {
+    if (isError) {
+      setErrorMsg(msg);
+      setStatusMsg('');
+    } else {
+      setStatusMsg(msg);
+      setErrorMsg('');
+    }
+    setTimeout(() => {
+      setStatusMsg('');
+      setErrorMsg('');
+    }, 4000);
   };
 
-  const loadStudio = async () => {
-    setError('');
-    const res = await fetch('/api/admin/studio', { cache: 'no-store' });
-    if (res.status === 403) {
-      setError('Admin authorization required. Sign in with your admin email.');
-      return;
+  const loadData = async () => {
+    try {
+      const [notesRes, annRes] = await Promise.all([
+        fetch('/api/admin/notes', { cache: 'no-store' }),
+        fetch('/api/announcements', { cache: 'no-store' }),
+      ]);
+      const notesData = await notesRes.json();
+      const annData = await annRes.json();
+      if (Array.isArray(notesData.notes)) setNotesList(notesData.notes);
+      if (Array.isArray(annData.announcements)) setAnnouncements(annData.announcements);
+    } catch {
+      // Ignore load errors
     }
-    const d = await res.json();
-    if (!res.ok) {
-      setError(d.error || 'Failed to load Content Studio');
-      return;
-    }
-    setStudio(d);
-
-    const [notesRes, testsRes, mmRes] = await Promise.all([
-      d.notes
-        ? Promise.resolve(null)
-        : fetch('/api/notes', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : {}))
-            .catch(() => ({})),
-      d.tests || d.mockTests
-        ? Promise.resolve(null)
-        : fetch('/api/tests', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : {}))
-            .catch(() => ({})),
-      d.mindMaps || d.mindmaps
-        ? Promise.resolve(null)
-        : fetch('/api/mindmaps', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : {}))
-            .catch(() => ({})),
-    ]);
-
-    setPublishedNotes(d.notes || notesRes?.notes || notesRes?.data || []);
-    setPublishedTests(d.tests || d.mockTests || testsRes?.tests || testsRes?.mockTests || []);
-    setPublishedMindMaps(d.mindMaps || d.mindmaps || mmRes?.mindMaps || mmRes?.mindmaps || []);
-    setPublishedAnnouncements(d.announcements || []);
-    setDriveKey((k) => k + 1);
   };
 
   useEffect(() => {
-    loadStudio();
+    loadData();
   }, []);
 
-  const handleAfterDelete = (label = 'Item') => {
-    flash(`${label} deleted permanently.`);
-    loadStudio();
-  };
-
-  const handleUploadConvert = async (e) => {
+  const handleSaveDriveLink = async (e) => {
     e.preventDefault();
-    if (!file) return;
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      Object.entries(uploadMeta).forEach(([k, v]) => fd.append(k, v));
-      const res = await fetch('/api/admin/studio/upload', { method: 'POST', body: fd });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Upload failed');
-
-      if (d.publishedDirectly) {
-        setReviewJob(null);
-        flash('Note uploaded and saved directly to MongoDB database!');
-      } else {
-        setReviewJob(d.job);
-        flash('Document structured into a Review draft.');
-      }
-      loadStudio();
-    } catch (err) {
-      flash(err.message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const saveDriveLink = async (e) => {
-    e.preventDefault();
-    setSavingDrive(true);
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const res = await fetch('/api/admin/drive-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(driveForm),
+        body: JSON.stringify({
+          title: driveTitle,
+          subject: driveSubject,
+          chapter: driveChapter || 'General',
+          exam: driveExam,
+          driveUrl,
+          type: driveType,
+        }),
       });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Failed to link Google Drive file');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save Drive link');
 
-      const sectionName = SECTION_LABELS[driveForm.section] || driveForm.section;
-      setDriveForm((prev) => ({
-        ...prev,
-        title: '',
-        driveUrl: '',
-        chapter: '',
-        description: '',
-      }));
-      flash(`Google Drive file published to ${sectionName}!`);
-      loadStudio();
+      setDriveTitle('');
+      setDriveChapter('');
+      setDriveUrl('');
+      showToast(`Saved "${data.item?.title}" under ${driveExam}`);
+      loadData();
     } catch (err) {
-      flash(err.message);
+      showToast(err.message, true);
     } finally {
-      setSavingDrive(false);
+      setSubmitting(false);
     }
   };
 
-  const approveAndPublishJob = async (job) => {
-    const res = await fetch('/api/admin/studio/publish', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jobId: job._id, editedDraft: job.structuredDraft, publishNow: true }),
-    });
-    const d = await res.json();
-    if (res.ok) {
-      flash(`Published ${d.publishedIds?.length || 1} item(s) to student-facing section!`);
-      setReviewJob(null);
-      loadStudio();
-    } else {
-      flash(d.error || 'Publish failed');
-    }
-  };
-
-  const saveShortNote = async (e) => {
+  const handlePublishNote = async (e) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(noteForm),
-    });
-    if (res.ok) {
-      flash('Short Note saved & published!');
-      loadStudio();
-    }
-  };
-
-  const saveQuestion = async (e) => {
-    e.preventDefault();
-    const payload = {
-      ...qForm,
-      year: qForm.year ? Number(qForm.year) : null,
-      options:
-        qForm.questionType === 'NUMERICAL'
-          ? []
-          : [qForm.optionA, qForm.optionB, qForm.optionC, qForm.optionD].filter(Boolean),
-    };
-    const res = await fetch('/api/admin/questions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      flash('Question saved to Question Bank!');
-      loadStudio();
-    }
-  };
-
-  const saveMockTest = async (e) => {
-    e.preventDefault();
-    const res = await fetch('/api/admin/tests', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: testForm.title,
-        examType: testForm.examType,
-        testType: testForm.testType,
-        durationMinutes: Number(testForm.durationMinutes),
-        questions: testForm.selectedQuestionIds,
-        status: testForm.status,
-      }),
-    });
-    if (res.ok) {
-      flash('Mock Test published!');
-      loadStudio();
-    }
-  };
-
-  const saveMindMap = async (e) => {
-    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
-      const nodes = JSON.parse(mmForm.nodesJson);
-      const edges = JSON.parse(mmForm.edgesJson);
-      const res = await fetch('/api/admin/mindmaps', {
+      const res = await fetch('/api/admin/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: mmForm.title,
-          subject: mmForm.subject,
-          chapter: mmForm.chapter,
-          nodes,
-          edges,
-          status: 'published',
+          title: noteTitle,
+          subject: noteSubject,
+          chapter: noteChapter || 'General',
+          exam: noteExam,
+          content: noteContent,
         }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to publish note');
+
+      setNoteTitle('');
+      setNoteChapter('');
+      setNoteContent('');
+      showToast(`Published "${data.note?.title}" under ${noteExam}`);
+      loadData();
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePostAnnouncement = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: annTitle,
+          body: annBody,
+          priority: annPriority,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to post announcement');
+
+      setAnnTitle('');
+      setAnnBody('');
+      showToast('Announcement posted to Notification Bell!');
+      loadData();
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteNote = async (id) => {
+    try {
+      const res = await fetch(`/api/admin/notes?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
-        flash('Interactive Mind Map published!');
-        loadStudio();
+        setNotesList((prev) => prev.filter((item) => item._id !== id));
+        showToast('Resource deleted.');
       }
     } catch {
-      flash('Invalid JSON in Nodes or Edges.');
+      showToast('Could not delete resource.', true);
     }
   };
 
-  const saveAnnouncement = async (e) => {
-    e.preventDefault();
-    const res = await fetch('/api/admin/announcements', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(annForm),
-    });
-    if (res.ok) {
-      setAnnForm({ title: '', body: '', priority: 'NORMAL' });
-      flash('Announcement posted!');
-      loadStudio();
-    }
-  };
-
-  const toggleQuestionInTest = (qId) => {
-    setTestForm((prev) => {
-      const exists = prev.selectedQuestionIds.includes(qId);
-      return {
-        ...prev,
-        selectedQuestionIds: exists
-          ? prev.selectedQuestionIds.filter((id) => id !== qId)
-          : [...prev.selectedQuestionIds, qId],
-      };
-    });
-  };
-
-  if (error) {
+  if (actor && actor.isAdmin === false) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
-        <ShieldAlert className="w-12 h-12 text-rose-400 mx-auto" />
-        <h1 className="text-2xl font-bold">JEEnastics Content Studio — Restricted</h1>
-        <p className="text-sm text-slate-400">{error}</p>
-        <Link href="/login" className="btn-primary">
-          Sign In as Administrator
-        </Link>
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-3">
+        <h1 className="text-2xl font-bold text-rose-400">Admin Access Required</h1>
+        <p className="text-sm text-slate-400">
+          Please sign in with your configured admin email to access JEEnastics Content Studio.
+        </p>
       </div>
     );
   }
 
-  const s = studio?.stats || {};
-
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-violet-400">
-            Owner-Controlled Educational Ecosystem
-          </p>
-          <h1 className="text-3xl font-extrabold">JEEnastics Content Studio</h1>
-        </div>
-        {notice && (
-          <span className="px-4 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-semibold">
-            {notice}
-          </span>
-        )}
+    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-extrabold flex items-center gap-2.5">
+          <ShieldCheck className="w-7 h-7 text-violet-400" />
+          JEEnastics Admin Content Studio
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          Publish Google Drive PDFs, written notes, and announcements under JEE Main, JEE Advanced, or JEE Mains + Advanced.
+        </p>
       </div>
 
-      {/* Studio Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          ['Published Notes', s.totalPublishedNotes || 0],
-          ['Total Questions', s.totalQuestions || 0],
-          ['Authentic PYQs', s.totalPyqs || 0],
-          ['Mock Tests', s.totalMockTests || 0],
-          ['Pending Jobs', s.pendingJobs || 0],
-          ['Uploaded Docs', s.totalUploadedDocs || 0],
-        ].map(([label, val]) => (
-          <div key={label} className="glass-card p-4">
-            <p className="text-[11px] text-slate-400">{label}</p>
-            <p className="text-xl font-black mt-1">{val}</p>
-          </div>
-        ))}
-      </div>
+      {/* Status Toast */}
+      {statusMsg && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs sm:text-sm text-emerald-300 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{statusMsg}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs sm:text-sm text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition ${
-              tab === t.id
-                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
-                : 'border-white/15 hover:bg-white/5'
-            }`}
-          >
-            <t.icon className="w-4 h-4" /> {t.label}
-          </button>
-        ))}
+        <button
+          type="button"
+          onClick={() => setTab('drive')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+            tab === 'drive'
+              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+              : 'border-white/15 text-slate-300 hover:bg-white/5'
+          }`}
+        >
+          <Link2 className="w-4 h-4" /> Google Drive PDF Link
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('notes')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+            tab === 'notes'
+              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+              : 'border-white/15 text-slate-300 hover:bg-white/5'
+          }`}
+        >
+          <FileText className="w-4 h-4" /> Write Text / LaTeX Note
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('announcements')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+            tab === 'announcements'
+              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+              : 'border-white/15 text-slate-300 hover:bg-white/5'
+          }`}
+        >
+          <Megaphone className="w-4 h-4" /> Announcements
+        </button>
       </div>
 
-      {/* TAB 1: UPLOAD & GOOGLE DRIVE LINKS */}
-      {tab === 'UPLOAD' && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="space-y-6">
-            {/* Google Drive Publisher for All Sections */}
-            <form onSubmit={saveDriveLink} className="glass-card p-6 space-y-4 border-cyan-500/35">
-              <div className="flex items-center gap-2">
-                <HardDrive className="w-5 h-5 text-cyan-400" />
-                <h2 className="font-bold text-lg">Publish via Google Drive Link (All Sections)</h2>
-              </div>
-              <p className="text-xs text-slate-400">
-                Upload any PDF to your 15 GB Google Drive, set sharing to{' '}
-                <strong className="text-cyan-300">Anyone with the link (Viewer)</strong>, select the target
-                section, and paste the link below.
-              </p>
+      {/* TAB 1: Google Drive Link Uploader */}
+      {tab === 'drive' && (
+        <form onSubmit={handleSaveDriveLink} className="glass-card p-6 space-y-4">
+          <h2 className="text-base font-bold text-white">Add Google Drive Study PDF</h2>
 
-              <select
-                value={driveForm.section}
-                onChange={(e) => setDriveForm({ ...driveForm, section: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-cyan-500/40 p-2.5 text-xs font-semibold text-cyan-300"
-              >
-                <option value="SHORT_NOTES">Target Section: Short Notes</option>
-                <option value="DETAILED_NOTES">Target Section: Detailed Notes</option>
-                <option value="FORMULA_SHEET">Target Section: Formula Sheets</option>
-                <option value="PYQS">Target Section: PYQs</option>
-                <option value="MOCK_TESTS">Target Section: Mock Tests</option>
-                <option value="MIND_MAPS">Target Section: Mind Maps</option>
-                <option value="COURSES">Target Section: Courses</option>
-              </select>
-
-              <input
-                required
-                placeholder="Title (e.g., Rotational Motion Complete Notes)"
-                value={driveForm.title}
-                onChange={(e) => setDriveForm({ ...driveForm, title: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-
-              <input
-                required
-                type="url"
-                placeholder="Paste Google Drive Share Link (https://drive.google.com/file/d/.../view)"
-                value={driveForm.driveUrl}
-                onChange={(e) => setDriveForm({ ...driveForm, driveUrl: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-
-              <div className="grid sm:grid-cols-3 gap-3">
-                <select
-                  value={driveForm.subject}
-                  onChange={(e) => setDriveForm({ ...driveForm, subject: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                >
-                  <option>Physics</option>
-                  <option>Chemistry</option>
-                  <option>Mathematics</option>
-                </select>
-                <input
-                  required
-                  placeholder="Chapter (e.g., Electrostatics)"
-                  value={driveForm.chapter}
-                  onChange={(e) => setDriveForm({ ...driveForm, chapter: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                />
-                <select
-                  value={driveForm.examType}
-                  onChange={(e) => setDriveForm({ ...driveForm, examType: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                >
-                  <option value="JEE_MAIN">JEE Main</option>
-                  <option value="JEE_ADVANCED">JEE Advanced</option>
-                  <option value="PRACTICE">Practice</option>
-                </select>
-              </div>
-
-              <textarea
-                rows={2}
-                placeholder="Optional short description or instructions for students..."
-                value={driveForm.description}
-                onChange={(e) => setDriveForm({ ...driveForm, description: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-
-              <button type="submit" disabled={savingDrive} className="btn-primary w-full text-sm">
-                {savingDrive ? 'Publishing Google Drive Link...' : 'Publish Google Drive Material'}
-              </button>
-            </form>
-
-            {/* Direct Markdown / Text File Uploader */}
-            <form onSubmit={handleUploadConvert} className="glass-card p-6 space-y-4">
-              <h2 className="font-bold text-lg">Direct Markdown / Text File Upload</h2>
-              <p className="text-xs text-slate-400">
-                Upload .md or .txt notes directly into MongoDB Atlas without truncation.
-              </p>
-              <input
-                type="file"
-                required
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="w-full text-xs file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-cyan-500/20 file:text-cyan-300"
-              />
-              <div className="grid sm:grid-cols-2 gap-3">
-                <select
-                  value={uploadMeta.intendedType}
-                  onChange={(e) => setUploadMeta({ ...uploadMeta, intendedType: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                >
-                  <option value="SHORT_NOTES">Short Notes</option>
-                  <option value="DETAILED_NOTES">Detailed Notes</option>
-                  <option value="FORMULA_SHEET">Formula Sheet</option>
-                  <option value="PYQ_BANK">PYQ Question Bank</option>
-                  <option value="MOCK_TEST">Mock Test</option>
-                  <option value="PRACTICE_BANK">Practice Question Bank</option>
-                  <option value="MIND_MAP">Mind Map</option>
-                </select>
-                <select
-                  value={uploadMeta.subject}
-                  onChange={(e) => setUploadMeta({ ...uploadMeta, subject: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                >
-                  <option>Physics</option>
-                  <option>Chemistry</option>
-                  <option>Mathematics</option>
-                </select>
-                <input
-                  placeholder="Chapter (e.g., Electrostatics)"
-                  value={uploadMeta.chapter}
-                  onChange={(e) => setUploadMeta({ ...uploadMeta, chapter: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                />
-                <select
-                  value={uploadMeta.examType}
-                  onChange={(e) => setUploadMeta({ ...uploadMeta, examType: e.target.value })}
-                  className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-                >
-                  <option value="JEE_MAIN">JEE Main</option>
-                  <option value="JEE_ADVANCED">JEE Advanced</option>
-                  <option value="PRACTICE">Practice</option>
-                </select>
-              </div>
-              <button type="submit" disabled={uploading} className="btn-secondary w-full text-sm">
-                {uploading ? 'Uploading & Publishing...' : 'Upload & Publish Note Directly'}
-              </button>
-            </form>
-          </div>
-
-          <div className="space-y-6">
-            {/* Manage & Delete Google Drive Links */}
-            <AdminDriveManager key={driveKey} />
-
-            {/* Processing History & Review Queue */}
-            <div className="glass-card p-6 space-y-3">
-              <h2 className="font-bold text-lg">Uploaded File History</h2>
-              <div className="space-y-2 max-h-[320px] overflow-y-auto">
-                {(studio?.jobs || []).map((j) => (
-                  <div
-                    key={j._id}
-                    className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold truncate">{j.filename}</p>
-                      <p className="text-slate-400">
-                        {j.subject} • {j.chapter} • {j.intendedType} •{' '}
-                        <strong className="text-cyan-400">{j.status}</strong>
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => setReviewJob(j)}
-                        className="btn-secondary py-1 px-2.5 text-xs"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> Review
-                      </button>
-                      <AdminDeleteButton
-                        type="doc"
-                        id={j._id}
-                        label={j.filename}
-                        onDeleted={() => {
-                          if (reviewJob?._id === j._id) setReviewJob(null);
-                          handleAfterDelete('Uploaded doc');
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-                {(studio?.jobs || []).length === 0 && (
-                  <p className="text-xs text-slate-500">No uploaded files yet.</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {reviewJob && (
-            <div className="lg:col-span-2 glass-card p-6 space-y-4 border-cyan-500/40">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-lg">Review Draft: {reviewJob.filename}</h3>
-                <button
-                  onClick={() => approveAndPublishJob(reviewJob)}
-                  className="btn-primary text-xs"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> Approve & Publish to JEEnastics
-                </button>
-              </div>
-              <pre className="p-4 rounded-xl bg-navy-950 text-xs overflow-auto max-h-80 border border-white/10">
-                {JSON.stringify(reviewJob.structuredDraft, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: SHORT NOTES RICH-TEXT EDITOR */}
-      {tab === 'NOTES' && (
-        <div className="space-y-6">
-          <form onSubmit={saveShortNote} className="glass-card p-6 space-y-4">
-            <h2 className="font-bold text-lg">Create & Publish Short Notes (TipTap Editor)</h2>
-            <div className="grid sm:grid-cols-4 gap-3">
-              <input
-                required
-                placeholder="Note Title"
-                value={noteForm.title}
-                onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-              <select
-                value={noteForm.subject}
-                onChange={(e) => setNoteForm({ ...noteForm, subject: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              >
-                <option>Physics</option>
-                <option>Chemistry</option>
-                <option>Mathematics</option>
-              </select>
-              <input
-                required
-                placeholder="Chapter"
-                value={noteForm.chapter}
-                onChange={(e) => setNoteForm({ ...noteForm, chapter: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-              <select
-                value={noteForm.status}
-                onChange={(e) => setNoteForm({ ...noteForm, status: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              >
-                <option value="published">Publish Immediately</option>
-                <option value="draft">Save as Draft</option>
-              </select>
-            </div>
-            <TipTapEditor
-              initialHTML={noteForm.contentHTML}
-              onChange={({ html, json }) =>
-                setNoteForm((prev) => ({ ...prev, contentHTML: html, contentJSON: json }))
-              }
-            />
-            <button type="submit" className="btn-primary text-sm">
-              Save Short Note
-            </button>
-          </form>
-
-          <div className="glass-card p-6 space-y-3">
-            <h2 className="font-bold text-lg">Published Short Notes ({publishedNotes.length})</h2>
-            <div className="space-y-2 max-h-80 overflow-y-auto">
-              {publishedNotes.map((n) => (
-                <div
-                  key={n._id}
-                  className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-white">{n.title}</p>
-                    <p className="text-slate-400">
-                      {n.subject} • {n.chapter} •{' '}
-                      <span className="text-cyan-400">
-                        {n.driveUrl ? 'Google Drive PDF' : n.status || 'published'}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                      href={`/short-notes/${n._id}`}
-                      className="btn-secondary py-1.5 px-2.5 text-xs"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> View
-                    </Link>
-                    <AdminDeleteButton
-                      type="note"
-                      id={n._id}
-                      label={n.title}
-                      onDeleted={() => handleAfterDelete('Short note')}
-                    />
-                  </div>
-                </div>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <select
+              value={driveSubject}
+              onChange={(e) => setDriveSubject(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs font-semibold text-white"
+            >
+              {SUBJECTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
               ))}
-              {publishedNotes.length === 0 && (
-                <p className="text-xs text-slate-500">No published notes yet.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+            </select>
 
-      {/* TAB 3: PYQ & QUESTION MANAGER */}
-      {tab === 'QUESTIONS' && (
-        <div className="space-y-6">
-          <form onSubmit={saveQuestion} className="glass-card p-6 space-y-4">
-            <h2 className="font-bold text-lg">Add Verified Question / Authentic PYQ</h2>
-            <div className="grid sm:grid-cols-4 gap-3 text-xs">
-              <select
-                value={qForm.subject}
-                onChange={(e) => setQForm({ ...qForm, subject: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              >
-                <option>Physics</option>
-                <option>Chemistry</option>
-                <option>Mathematics</option>
-              </select>
-              <input
-                required
-                placeholder="Chapter"
-                value={qForm.chapter}
-                onChange={(e) => setQForm({ ...qForm, chapter: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <select
-                value={qForm.examType}
-                onChange={(e) => setQForm({ ...qForm, examType: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              >
-                <option value="JEE_MAIN">JEE Main</option>
-                <option value="JEE_ADVANCED">JEE Advanced</option>
-                <option value="PRACTICE">Practice</option>
-              </select>
-              <input
-                placeholder="Year (only if authentic PYQ)"
-                value={qForm.year}
-                onChange={(e) => setQForm({ ...qForm, year: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-            </div>
-            <textarea
+            <select
+              value={driveExam}
+              onChange={(e) => setDriveExam(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-cyan-500/40 p-2.5 text-xs font-semibold text-cyan-300"
+            >
+              {EXAMS.map((ex) => (
+                <option key={ex} value={ex}>
+                  {ex}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={driveType}
+              onChange={(e) => setDriveType(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs font-semibold text-white"
+            >
+              <option value="short-note">Short Notes PDF</option>
+              <option value="detailed-note">Detailed Notes PDF</option>
+              <option value="mindmap">Mind Map PDF</option>
+            </select>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input
+              type="text"
               required
-              rows={3}
-              placeholder="Question statement..."
-              value={qForm.statement}
-              onChange={(e) => setQForm({ ...qForm, statement: e.target.value })}
-              className="w-full rounded-xl bg-navy-900 border border-white/15 p-3 text-sm"
+              placeholder="Chapter Name (e.g., Rotational Motion)"
+              value={driveChapter}
+              onChange={(e) => setDriveChapter(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
             />
-            <div className="grid sm:grid-cols-2 gap-3 text-xs">
-              <input
-                placeholder="Option A"
-                value={qForm.optionA}
-                onChange={(e) => setQForm({ ...qForm, optionA: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <input
-                placeholder="Option B"
-                value={qForm.optionB}
-                onChange={(e) => setQForm({ ...qForm, optionB: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <input
-                placeholder="Option C"
-                value={qForm.optionC}
-                onChange={(e) => setQForm({ ...qForm, optionC: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <input
-                placeholder="Option D"
-                value={qForm.optionD}
-                onChange={(e) => setQForm({ ...qForm, optionD: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-            </div>
-            <div className="grid sm:grid-cols-3 gap-3 text-xs">
-              <input
-                required
-                placeholder="Correct Answer (A/B/C/D or number)"
-                value={qForm.correctAnswer}
-                onChange={(e) => setQForm({ ...qForm, correctAnswer: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <select
-                value={qForm.difficulty}
-                onChange={(e) => setQForm({ ...qForm, difficulty: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              >
-                <option>Easy</option>
-                <option>Medium</option>
-                <option>Hard</option>
-              </select>
-              <label className="flex items-center gap-2 px-3 rounded-xl bg-navy-900 border border-white/15">
-                <input
-                  type="checkbox"
-                  checked={qForm.isAuthenticPYQ}
-                  onChange={(e) => setQForm({ ...qForm, isAuthenticPYQ: e.target.checked })}
-                />
-                Verified Authentic PYQ
-              </label>
-            </div>
-            <textarea
-              rows={2}
-              placeholder="Step-by-step solution..."
-              value={qForm.solution}
-              onChange={(e) => setQForm({ ...qForm, solution: e.target.value })}
-              className="w-full rounded-xl bg-navy-900 border border-white/15 p-3 text-xs"
+            <input
+              type="text"
+              required
+              placeholder="Resource Title (e.g., Complete Rotational Dynamics Formula Sheet)"
+              value={driveTitle}
+              onChange={(e) => setDriveTitle(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
             />
-            <button type="submit" className="btn-primary text-sm">
-              Save Question
-            </button>
-          </form>
-
-          <div className="glass-card p-6 space-y-3">
-            <h2 className="font-bold text-lg">
-              Question Bank ({(studio?.questions || []).length})
-            </h2>
-            <div className="space-y-2 max-h-80 overflow-y-auto">
-              {(studio?.questions || []).map((q) => (
-                <div
-                  key={q._id}
-                  className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-white truncate">{q.statement}</p>
-                    <p className="text-slate-400">
-                      {q.subject} • {q.chapter} • Ans: {q.correctAnswer}
-                    </p>
-                  </div>
-                  <AdminDeleteButton
-                    type="question"
-                    id={q._id}
-                    label={q.chapter || 'Question'}
-                    onDeleted={() => handleAfterDelete('Question')}
-                  />
-                </div>
-              ))}
-            </div>
           </div>
-        </div>
+
+          <input
+            type="url"
+            required
+            placeholder="Paste Google Drive Share Link (https://drive.google.com/file/d/.../view)"
+            value={driveUrl}
+            onChange={(e) => setDriveUrl(e.target.value)}
+            className="w-full rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+          />
+
+          <button type="submit" disabled={submitting} className="btn-primary text-xs">
+            {submitting ? 'Saving...' : `Publish to ${driveExam}`}
+          </button>
+        </form>
       )}
 
-      {/* TAB 4: MOCK TEST BUILDER */}
-      {tab === 'TESTS' && (
-        <div className="space-y-6">
-          <form onSubmit={saveMockTest} className="glass-card p-6 space-y-4">
-            <h2 className="font-bold text-lg">Build & Publish CBT Mock Test</h2>
-            <div className="grid sm:grid-cols-4 gap-3 text-xs">
-              <input
-                required
-                placeholder="Mock Test Title"
-                value={testForm.title}
-                onChange={(e) => setTestForm({ ...testForm, title: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <select
-                value={testForm.examType}
-                onChange={(e) => setTestForm({ ...testForm, examType: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
+      {/* TAB 2: Write Text / LaTeX Note */}
+      {tab === 'notes' && (
+        <form onSubmit={handlePublishNote} className="glass-card p-6 space-y-4">
+          <h2 className="text-base font-bold text-white">Write Text / LaTeX Short Note</h2>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <select
+              value={noteSubject}
+              onChange={(e) => setNoteSubject(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs font-semibold text-white"
+            >
+              {SUBJECTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={noteExam}
+              onChange={(e) => setNoteExam(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-cyan-500/40 p-2.5 text-xs font-semibold text-cyan-300"
+            >
+              {EXAMS.map((ex) => (
+                <option key={ex} value={ex}>
+                  {ex}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="Chapter Name (e.g., Electrostatics)"
+              value={noteChapter}
+              onChange={(e) => setNoteChapter(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Note Title (e.g., Gauss Law & Applications)"
+              value={noteTitle}
+              onChange={(e) => setNoteTitle(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+            />
+          </div>
+
+          <textarea
+            rows={8}
+            required
+            placeholder="Write your notes here using Markdown and LaTeX ($F = ma$ or $$\oint \vec{E}\cdot d\vec{A} = \frac{q_{in}}{\varepsilon_0}$$)..."
+            value={noteContent}
+            onChange={(e) => setNoteContent(e.target.value)}
+            className="w-full rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+          />
+
+          <button type="submit" disabled={submitting} className="btn-primary text-xs">
+            {submitting ? 'Publishing...' : `Publish Note to ${noteExam}`}
+          </button>
+        </form>
+      )}
+
+      {/* TAB 3: Announcements */}
+      {tab === 'announcements' && (
+        <form onSubmit={handlePostAnnouncement} className="glass-card p-6 space-y-4">
+          <h2 className="text-base font-bold text-white">Post Platform Announcement</h2>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="Announcement Title"
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              className="sm:col-span-2 rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+            />
+            <select
+              value={annPriority}
+              onChange={(e) => setAnnPriority(e.target.value)}
+              className="rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs font-semibold text-white"
+            >
+              <option value="NORMAL">Normal Priority</option>
+              <option value="HIGH">High Priority (Important)</option>
+            </select>
+          </div>
+
+          <textarea
+            rows={4}
+            required
+            placeholder="Write announcement message for all students..."
+            value={annBody}
+            onChange={(e) => setAnnBody(e.target.value)}
+            className="w-full rounded-xl bg-navy-900 border border-white/15 p-3 text-xs text-white placeholder:text-slate-500"
+          />
+
+          <button type="submit" disabled={submitting} className="btn-primary text-xs">
+            {submitting ? 'Posting...' : 'Publish Announcement'}
+          </button>
+        </form>
+      )}
+
+      {/* Published Notes & Drive Links Table */}
+      <div className="glass-card p-6 space-y-4">
+        <h2 className="text-base font-bold text-white">
+          Published Notes & Drive PDFs ({notesList.length})
+        </h2>
+
+        {notesList.length === 0 ? (
+          <p className="text-xs text-slate-400">No notes published yet.</p>
+        ) : (
+          <div className="divide-y divide-white/10">
+            {notesList.map((item) => (
+              <div
+                key={item._id}
+                className="py-3 flex flex-wrap items-center justify-between gap-3"
               >
-                <option value="JEE_MAIN">JEE Main</option>
-                <option value="JEE_ADVANCED">JEE Advanced</option>
-              </select>
-              <input
-                type="number"
-                min={5}
-                max={300}
-                placeholder="Duration (mins)"
-                value={testForm.durationMinutes}
-                onChange={(e) => setTestForm({ ...testForm, durationMinutes: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <button type="submit" className="btn-primary text-xs justify-center">
-                Publish Mock Test ({testForm.selectedQuestionIds.length} Qs)
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-64 overflow-y-auto border border-white/10 rounded-xl p-3 bg-navy-950">
-              <p className="text-xs font-semibold text-cyan-300">
-                Select Questions from Question Bank:
-              </p>
-              {(studio?.questions || []).map((q) => (
-                <label
-                  key={q._id}
-                  className="flex items-start gap-2 p-2 rounded-lg hover:bg-white/5 text-xs cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={testForm.selectedQuestionIds.includes(q._id)}
-                    onChange={() => toggleQuestionInTest(q._id)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <strong className="text-cyan-400">[{q.subject}]</strong> {q.statement}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </form>
-
-          <div className="glass-card p-6 space-y-3">
-            <h2 className="font-bold text-lg">Published Mock Tests ({publishedTests.length})</h2>
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {publishedTests.map((t) => (
-                <div
-                  key={t._id}
-                  className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-white">{t.title}</p>
-                    <p className="text-slate-400">
-                      {t.examType} • {t.durationMinutes} mins • {(t.questions || []).length} Qs
-                    </p>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px] font-bold">
+                      {item.subject}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px] font-bold">
+                      {item.exam}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{item.chapter}</span>
                   </div>
-                  <AdminDeleteButton
-                    type="test"
-                    id={t._id}
-                    label={t.title}
-                    onDeleted={() => handleAfterDelete('Mock test')}
-                  />
+                  <p className="text-xs sm:text-sm font-semibold text-white">{item.title}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* TAB 5: MIND MAPS */}
-      {tab === 'MINDMAPS' && (
-        <div className="space-y-6">
-          <form onSubmit={saveMindMap} className="glass-card p-6 space-y-4">
-            <h2 className="font-bold text-lg">Create Interactive Mind Map</h2>
-            <div className="grid sm:grid-cols-3 gap-3 text-xs">
-              <input
-                required
-                placeholder="Mind Map Title"
-                value={mmForm.title}
-                onChange={(e) => setMmForm({ ...mmForm, title: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-              <select
-                value={mmForm.subject}
-                onChange={(e) => setMmForm({ ...mmForm, subject: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              >
-                <option>Physics</option>
-                <option>Chemistry</option>
-                <option>Mathematics</option>
-              </select>
-              <input
-                required
-                placeholder="Chapter"
-                value={mmForm.chapter}
-                onChange={(e) => setMmForm({ ...mmForm, chapter: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-2.5"
-              />
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3 text-xs font-mono">
-              <textarea
-                rows={6}
-                value={mmForm.nodesJson}
-                onChange={(e) => setMmForm({ ...mmForm, nodesJson: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-3"
-              />
-              <textarea
-                rows={6}
-                value={mmForm.edgesJson}
-                onChange={(e) => setMmForm({ ...mmForm, edgesJson: e.target.value })}
-                className="rounded-xl bg-navy-900 border border-white/15 p-3"
-              />
-            </div>
-            <button type="submit" className="btn-primary text-sm">
-              Publish Mind Map
-            </button>
-          </form>
-
-          <div className="glass-card p-6 space-y-3">
-            <h2 className="font-bold text-lg">Published Mind Maps ({publishedMindMaps.length})</h2>
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {publishedMindMaps.map((m) => (
-                <div
-                  key={m._id}
-                  className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-white">{m.title}</p>
-                    <p className="text-slate-400">
-                      {m.subject} • {m.chapter}
-                    </p>
-                  </div>
-                  <AdminDeleteButton
-                    type="mindmap"
-                    id={m._id}
-                    label={m.title}
-                    onDeleted={() => handleAfterDelete('Mind map')}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 6: ANNOUNCEMENTS & FEEDBACK */}
-      {tab === 'COMMUNITY' && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="space-y-6">
-            <form onSubmit={saveAnnouncement} className="glass-card p-6 space-y-4">
-              <h2 className="font-bold text-lg">Post Platform Announcement</h2>
-              <input
-                required
-                placeholder="Announcement Title"
-                value={annForm.title}
-                onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-              <textarea
-                required
-                rows={3}
-                placeholder="Announcement details..."
-                value={annForm.body}
-                onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })}
-                className="w-full rounded-xl bg-navy-900 border border-white/15 p-2.5 text-xs"
-              />
-              <button type="submit" className="btn-primary text-xs">
-                Post Announcement
-              </button>
-            </form>
-
-            <div className="glass-card p-6 space-y-3">
-              <h2 className="font-bold text-lg">
-                Announcements ({publishedAnnouncements.length})
-              </h2>
-              <div className="space-y-2 max-h-64 overflow-y-auto">
-                {publishedAnnouncements.map((a) => (
-                  <div
-                    key={a._id}
-                    className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
+                <div className="flex items-center gap-2">
+                  {item.driveUrl && (
+                    <a
+                      href={item.driveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-secondary py-1 px-2.5 text-xs"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Drive
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteNote(item._id)}
+                    className="p-2 rounded-lg text-rose-400 hover:bg-rose-500/15 transition"
+                    title="Delete"
                   >
-                    <div>
-                      <p className="font-bold text-white">{a.title}</p>
-                      <p className="text-slate-400">{a.body}</p>
-                    </div>
-                    <AdminDeleteButton
-                      type="announcement"
-                      id={a._id}
-                      label={a.title}
-                      onDeleted={() => handleAfterDelete('Announcement')}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="glass-card p-6 space-y-3">
-            <h2 className="font-bold text-lg">
-              Student Feedback & Error Reports ({(studio?.feedback || []).length})
-            </h2>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {(studio?.feedback || []).map((f) => (
-                <div
-                  key={f._id}
-                  className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-cyan-300">{f.category || 'Feedback'}</p>
-                    <p className="text-slate-200 mt-0.5">{f.message}</p>
-                  </div>
-                  <AdminDeleteButton
-                    type="feedback"
-                    id={f._id}
-                    label="Feedback entry"
-                    onDeleted={() => handleAfterDelete('Feedback')}
-                  />
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
-              ))}
-              {(studio?.feedback || []).length === 0 && (
-                <p className="text-xs text-slate-500">No student feedback submitted yet.</p>
-              )}
-            </div>
+              </div>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
