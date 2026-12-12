@@ -1,31 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Trash2, ExternalLink, HardDrive, RefreshCw } from 'lucide-react';
-
-const SECTION_LABELS = {
-  SHORT_NOTES: 'Short Notes',
-  DETAILED_NOTES: 'Detailed Notes',
-  FORMULA_SHEET: 'Formula Sheets',
-  PYQS: 'PYQs',
-  MOCK_TESTS: 'Mock Tests',
-  MIND_MAPS: 'Mind Maps',
-  COURSES: 'Courses',
-};
+import { HardDrive, RefreshCw, ExternalLink, Trash2 } from 'lucide-react';
 
 export default function AdminDriveManager() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState(null);
+  const [deletingId, setDeletingId] = useState('');
 
   const loadDriveLinks = async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/drive-resources', { cache: 'no-store' });
-      const d = await res.json();
-      setItems(d.resources || []);
+      const data = await res.json();
+      const list = data.resources || data.driveResources || data.items || [];
+      if (Array.isArray(list)) {
+        setItems(list);
+      }
     } catch {
-      setItems([]);
+      // Keep existing list on network hiccup
     } finally {
       setLoading(false);
     }
@@ -36,67 +29,67 @@ export default function AdminDriveManager() {
   }, []);
 
   const handleDelete = async (item) => {
-    const ok = window.confirm(
-      `Delete "${item.title}" permanently from ${SECTION_LABELS[item.section] || item.section}?`
-    );
-    if (!ok) return;
+    if (deletingId) return;
+    const confirmed = window.confirm(`Delete "${item.title}" permanently?`);
+    if (!confirmed) return;
 
     setDeletingId(item._id);
     try {
-      const res = await fetch('/api/admin/delete', {
+      const res = await fetch(`/api/drive-resources?id=${encodeURIComponent(item._id)}`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'driveresource', id: item._id }),
       });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Failed to delete');
-      setItems((prev) => prev.filter((x) => x._id !== item._id));
-    } catch (err) {
-      alert(err.message);
+      if (res.ok) {
+        setItems((prev) => prev.filter((x) => x._id !== item._id));
+      }
     } finally {
-      setDeletingId(null);
+      setDeletingId('');
     }
   };
 
   return (
-    <div className="glass-card p-6 space-y-3 border-cyan-500/30">
+    <div className="glass-card p-6 space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-bold text-lg flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <HardDrive className="w-5 h-5 text-cyan-400" />
-          Published Google Drive Links ({items.length})
-        </h2>
+          <h2 className="font-bold text-lg">
+            Published Google Drive Links ({items.length})
+          </h2>
+        </div>
+
         <button
           type="button"
           onClick={loadDriveLinks}
-          className="btn-secondary py-1 px-2.5 text-xs"
-          title="Refresh list"
+          disabled={loading}
+          className="btn-secondary py-1.5 px-3 text-xs"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
         </button>
       </div>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <p className="text-xs text-slate-400">Loading Google Drive links...</p>
       ) : items.length === 0 ? (
         <p className="text-xs text-slate-500">No Google Drive links published yet.</p>
       ) : (
-        <div className="space-y-2 max-h-[360px] overflow-y-auto">
+        <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
           {items.map((item) => (
             <div
               key={item._id}
-              className="p-3 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
+              className="p-3.5 rounded-xl bg-navy-900 border border-white/10 flex items-center justify-between gap-3 text-xs"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-1">
                 <p className="font-bold text-white truncate">{item.title}</p>
                 <p className="text-slate-400">
-                  <span className="text-cyan-400 font-semibold">
-                    {SECTION_LABELS[item.section] || item.section}
-                  </span>{' '}
-                  • {item.subject} • {item.chapter}
+                  <span className="text-cyan-400 font-semibold">{item.sectionLabel}</span> •{' '}
+                  {item.subject} • {item.chapter} •{' '}
+                  <span className="text-violet-300">{item.exam}</span>
                 </p>
-                <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                  {item.description ? `Note: ${item.description}` : 'No description (older test entry)'}
-                </p>
+                {item.description && (
+                  <p className="text-[11px] text-slate-500 truncate">
+                    Note: {item.description}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -108,14 +101,15 @@ export default function AdminDriveManager() {
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Open
                 </a>
+
                 <button
                   type="button"
-                  disabled={deletingId === item._id}
                   onClick={() => handleDelete(item)}
-                  className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold inline-flex items-center gap-1"
+                  disabled={deletingId === item._id}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 hover:bg-rose-500/25 text-xs font-semibold transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  {deletingId === item._id ? 'Deleting...' : 'Delete'}
+                  {deletingId === item._id ? '...' : 'Delete'}
                 </button>
               </div>
             </div>
