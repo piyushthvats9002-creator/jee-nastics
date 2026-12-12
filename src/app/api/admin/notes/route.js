@@ -32,13 +32,14 @@ export async function GET() {
       .collection('notes')
       .find({})
       .sort({ createdAt: -1 })
-      .limit(100)
+      .limit(200)
       .toArray();
 
     const notes = docs.map((n) => ({
       ...n,
       _id: n._id.toString(),
       exam: n.exam || n.category || 'JEE Mains + Advanced',
+      status: n.status || 'published',
     }));
 
     return NextResponse.json({ notes });
@@ -59,7 +60,7 @@ export async function POST(req) {
     const subject = String(body.subject || 'Physics').trim();
     const chapter = String(body.chapter || 'General').trim();
     const exam = normalizeExam(body.exam || body.category);
-    const content = String(body.content || '').trim();
+    const content = String(body.content || body.contentHTML || '').trim();
     const driveUrl = String(body.driveUrl || body.fileUrl || '').trim();
 
     if (!title || (!content && !driveUrl)) {
@@ -77,7 +78,9 @@ export async function POST(req) {
       exam,
       category: exam,
       type: 'short-note',
+      status: body.status || 'published',
       content,
+      contentHTML: String(body.contentHTML || content).trim(),
       driveUrl,
       fileUrl: driveUrl,
       createdAt: new Date(),

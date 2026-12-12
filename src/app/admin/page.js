@@ -169,12 +169,13 @@ export default function AdminStudioPage() {
     }
     setStudio(d);
 
-    const [notesRes, testsRes, mmRes] = await Promise.all([
-      d.notes
-        ? Promise.resolve(null)
-        : fetch('/api/notes', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : {}))
-            .catch(() => ({})),
+    const [adminNotesRes, notesRes, testsRes, mmRes] = await Promise.all([
+      fetch('/api/admin/notes', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})),
+      fetch('/api/notes', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})),
       d.tests || d.mockTests
         ? Promise.resolve(null)
         : fetch('/api/tests', { cache: 'no-store' })
@@ -187,7 +188,19 @@ export default function AdminStudioPage() {
             .catch(() => ({})),
     ]);
 
-    setPublishedNotes(d.notes || notesRes?.notes || notesRes?.data || []);
+    const combinedNotes = [
+      ...(d.notes || []),
+      ...(adminNotesRes?.notes || []),
+      ...(notesRes?.notes || notesRes?.data || []),
+    ];
+    const uniqueNotesMap = new Map();
+    combinedNotes.forEach((n) => {
+      if (n && n._id && !uniqueNotesMap.has(String(n._id))) {
+        uniqueNotesMap.set(String(n._id), n);
+      }
+    });
+
+    setPublishedNotes(Array.from(uniqueNotesMap.values()));
     setPublishedTests(d.tests || d.mockTests || testsRes?.tests || testsRes?.mockTests || []);
     setPublishedMindMaps(d.mindMaps || d.mindmaps || mmRes?.mindMaps || mmRes?.mindmaps || []);
     setPublishedAnnouncements(d.announcements || []);
@@ -438,10 +451,10 @@ export default function AdminStudioPage() {
       {/* Studio Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          ['Published Notes', s.totalPublishedNotes || 0],
+          ['Published Notes', Math.max(s.totalPublishedNotes || 0, publishedNotes.length)],
           ['Total Questions', s.totalQuestions || 0],
           ['Authentic PYQs', s.totalPyqs || 0],
-          ['Mock Tests', s.totalMockTests || 0],
+          ['Mock Tests', Math.max(s.totalMockTests || 0, publishedTests.length)],
           ['Pending Jobs', s.pendingJobs || 0],
           ['Uploaded Docs', s.totalUploadedDocs || 0],
         ].map(([label, val]) => (
@@ -757,12 +770,23 @@ export default function AdminStudioPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                      href={`/short-notes/${n._id}`}
-                      className="btn-secondary py-1.5 px-2.5 text-xs"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> View
-                    </Link>
+                    {n.driveUrl ? (
+                      <a
+                        href={n.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary py-1.5 px-2.5 text-xs"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Open PDF
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/short-notes/${n._id}`}
+                        className="btn-secondary py-1.5 px-2.5 text-xs"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> View
+                      </Link>
+                    )}
                     <AdminDeleteButton
                       type="note"
                       id={n._id}
